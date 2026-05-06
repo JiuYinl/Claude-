@@ -1,0 +1,1784 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Claude 导出数据查看器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #ffffff;
+      --panel: #f7f7f7;
+      --soft: #eeeeee;
+      --line: #dedede;
+      --text: #202020;
+      --muted: #777777;
+      --faint: #a7a7a7;
+      --code: #f3f3f3;
+      --focus: #111111;
+      --radius: 8px;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 12px;
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+    }
+
+    button:hover:not(:disabled),
+    button:focus-visible {
+      border-color: var(--focus);
+      outline: none;
+    }
+
+    button.primary {
+      background: #111111;
+      border-color: #111111;
+      color: #ffffff;
+    }
+
+    button:disabled {
+      color: var(--faint);
+      cursor: not-allowed;
+      background: #fafafa;
+    }
+
+    .app {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+    }
+
+    .topbar {
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.96);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      max-width: 1500px;
+      margin: 0 auto;
+    }
+
+    .brand {
+      min-width: 210px;
+    }
+
+    .brand h1 {
+      font-size: 17px;
+      line-height: 1.2;
+      margin: 0 0 2px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .brand p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .file-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 12px;
+      background: #ffffff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .file-label:hover {
+      border-color: var(--focus);
+    }
+
+    .file-label input {
+      display: none;
+    }
+
+    .stat {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+      margin-left: auto;
+    }
+
+    .main {
+      display: grid;
+      grid-template-columns: minmax(260px, 330px) minmax(0, 1fr);
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+      max-width: 1500px;
+      width: 100%;
+      margin: 0 auto;
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+    }
+
+    .sidebar {
+      border-right: 1px solid var(--line);
+      background: #fbfbfb;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+    }
+
+    .search-wrap {
+      padding: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .search-wrap input {
+      width: 100%;
+      height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 10px;
+      background: #ffffff;
+      color: var(--text);
+    }
+
+    .search-wrap input:focus {
+      outline: none;
+      border-color: #111111;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--line);
+      background: #ffffff;
+    }
+
+    .tab {
+      border: 0;
+      border-right: 1px solid var(--line);
+      border-radius: 0;
+      padding: 10px 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .tab:last-child {
+      border-right: 0;
+    }
+
+    .tab.active {
+      color: #111111;
+      background: #f3f3f3;
+      font-weight: 650;
+    }
+
+    .list {
+      min-height: 0;
+      overflow: auto;
+      overflow-y: scroll;
+      padding: 8px;
+    }
+
+    .conversation-item {
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 8px;
+      padding: 11px 10px;
+      display: block;
+      margin: 0 0 4px;
+    }
+
+    .conversation-item:hover {
+      background: #f1f1f1;
+      border-color: #f1f1f1;
+    }
+
+    .conversation-item.active {
+      background: #ededed;
+      border-color: #d5d5d5;
+    }
+
+    .conversation-title {
+      font-size: 14px;
+      line-height: 1.35;
+      font-weight: 600;
+      margin-bottom: 6px;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .conversation-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .content {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      background: #ffffff;
+    }
+
+    .conversation-header {
+      border-bottom: 1px solid var(--line);
+      padding: 18px 24px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      justify-content: space-between;
+    }
+
+    .conversation-header h2 {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.35;
+      font-weight: 600;
+      letter-spacing: 0;
+    }
+
+    .header-sub {
+      color: var(--muted);
+      margin-top: 8px;
+      font-size: 13px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .conversation-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .reader {
+      min-height: 0;
+      overflow: auto;
+      overflow-y: scroll;
+      padding: 26px 24px 50px;
+    }
+
+    .empty {
+      color: var(--muted);
+      padding: 50px 24px;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    .message {
+      display: grid;
+      margin: 0 0 34px;
+    }
+
+    .message.user {
+      justify-items: end;
+    }
+
+    .message.assistant {
+      justify-items: start;
+    }
+
+    .bubble {
+      max-width: min(760px, 86%);
+      line-height: 1.78;
+      font-size: 16px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .message.user .bubble {
+      background: #eeeeee;
+      border-radius: 30px;
+      padding: 18px 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .message.assistant .bubble {
+      max-width: min(900px, 100%);
+      padding: 0;
+      background: transparent;
+    }
+
+    .bubble p {
+      margin: 0 0 14px;
+    }
+
+    .bubble p:last-child {
+      margin-bottom: 0;
+    }
+
+    .bubble pre {
+      margin: 14px 0;
+      max-width: 100%;
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--code);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      overflow: visible;
+      line-height: 1.55;
+    }
+
+    .bubble code {
+      font-family: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 0.92em;
+    }
+
+    .bubble :not(pre) > code {
+      background: #efefef;
+      border-radius: 4px;
+      padding: 1px 5px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .message-foot {
+      color: #b0b0b0;
+      font-size: 12px;
+      letter-spacing: 0;
+      margin-bottom: 26px;
+      padding-top: 6px;
+      border-top: 1px solid #f0f0f0;
+      width: 100%;
+    }
+
+    .data-panel {
+      min-height: 0;
+      overflow: auto;
+      overflow-y: scroll;
+      padding: 18px 22px 45px;
+    }
+
+    .data-summary {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      margin-bottom: 18px;
+    }
+
+    .data-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #ffffff;
+    }
+
+    .data-card h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+
+    .data-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+      overflow-wrap: anywhere;
+    }
+
+    .memory-list,
+    .project-list {
+      display: grid;
+      gap: 14px;
+    }
+
+    .memory-item,
+    .project-detail {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 16px;
+    }
+
+    .memory-content,
+    .file-content,
+    .project-field-value {
+      line-height: 1.72;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .memory-content p,
+    .file-content p,
+    .project-field-value p {
+      margin: 0 0 12px;
+    }
+
+    .memory-content p:last-child,
+    .file-content p:last-child,
+    .project-field-value p:last-child {
+      margin-bottom: 0;
+    }
+
+    .memory-content pre,
+    .file-content pre,
+    .project-field-value pre {
+      margin: 12px 0;
+      max-width: 100%;
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--code);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      overflow: visible;
+      line-height: 1.55;
+    }
+
+    .project-field {
+      display: grid;
+      gap: 8px;
+      padding-bottom: 15px;
+      margin-bottom: 15px;
+      border-bottom: 1px solid #eeeeee;
+    }
+
+    .project-field:last-child {
+      border-bottom: 0;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .project-label,
+    .file-label-text {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .project-name {
+      font-size: 21px;
+      line-height: 1.35;
+      font-weight: 650;
+    }
+
+    .project-files {
+      display: grid;
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .project-file {
+      border: 1px solid #e6e6e6;
+      border-radius: 8px;
+      padding: 14px;
+      background: #fbfbfb;
+    }
+
+    .project-file h3 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      line-height: 1.4;
+      font-weight: 650;
+      overflow-wrap: anywhere;
+    }
+
+    .item-time {
+      color: var(--faint);
+      font-size: 12px;
+      margin-top: 12px;
+    }
+
+    .json-view {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f8f8f8;
+      padding: 14px;
+      max-width: 100%;
+      overflow: visible;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      font: 13px/1.55 "Cascadia Mono", Consolas, monospace;
+      color: #2a2a2a;
+    }
+
+    .notice {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fafafa;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 0 0 14px;
+    }
+
+    @media (max-width: 900px) {
+      .topbar-inner {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .brand {
+        min-width: 0;
+      }
+
+      .file-actions {
+        width: 100%;
+      }
+
+      .stat {
+        margin-left: 0;
+      }
+
+      .main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 300px minmax(0, 1fr);
+        border-left: 0;
+        border-right: 0;
+      }
+
+      .sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .conversation-header {
+        padding: 16px;
+        flex-direction: column;
+      }
+
+      .conversation-actions {
+        justify-content: flex-start;
+      }
+
+      .reader {
+        padding: 20px 16px 42px;
+      }
+
+      .bubble,
+      .message.user .bubble,
+      .message.assistant .bubble {
+        max-width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <h1>Claude 导出数据查看器</h1>
+          <p>本地解析，不上传数据</p>
+        </div>
+        <div class="file-actions">
+          <label class="file-label">
+            选择数据文件夹
+            <input id="folderInput" type="file" webkitdirectory directory multiple>
+          </label>
+          <label class="file-label">
+            多选 JSON 文件
+            <input id="fileInput" type="file" accept=".json,application/json" multiple>
+          </label>
+          <button id="exportAllBtn" class="primary" disabled>批量导出全部聊天 ZIP</button>
+          <button id="clearBtn" disabled>清空</button>
+          <div id="stat" class="stat">未导入数据</div>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <aside class="sidebar">
+        <div class="search-wrap">
+          <input id="searchInput" type="search" placeholder="搜索标题或聊天内容" autocomplete="off">
+        </div>
+        <nav class="tabs" aria-label="数据视图">
+          <button class="tab active" data-tab="conversations">对话</button>
+          <button class="tab" data-tab="users">User</button>
+          <button class="tab" data-tab="memories">Memory</button>
+          <button class="tab" data-tab="projects">Projects</button>
+        </nav>
+        <div id="list" class="list"></div>
+      </aside>
+
+      <section class="content">
+        <div class="conversation-header">
+          <div>
+            <h2 id="viewTitle">导入 Claude 导出数据</h2>
+            <div id="viewSub" class="header-sub">
+              <span>选择已解压的数据包文件夹，或多选 JSON 文件。</span>
+            </div>
+          </div>
+          <div class="conversation-actions">
+            <button id="exportOneBtn" disabled>导出当前 Markdown</button>
+          </div>
+        </div>
+        <div id="reader" class="reader">
+          <div class="empty">
+            支持 conversations.json、users.json、memories.json、projects.json 和 projects 文件夹内的 JSON。<br>
+            聊天记录会按窗口分开查看，导出的 Markdown 使用 #user / #ai模型名称 标签格式。
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      conversations: [],
+      filteredConversations: [],
+      users: null,
+      memories: null,
+      projects: [],
+      raw: {
+        users: null,
+        memories: null,
+        projects: null,
+      },
+      activeTab: "conversations",
+      activeConversationId: null,
+      activeProjectId: null,
+    };
+
+    const els = {
+      folderInput: document.getElementById("folderInput"),
+      fileInput: document.getElementById("fileInput"),
+      exportAllBtn: document.getElementById("exportAllBtn"),
+      exportOneBtn: document.getElementById("exportOneBtn"),
+      clearBtn: document.getElementById("clearBtn"),
+      searchInput: document.getElementById("searchInput"),
+      stat: document.getElementById("stat"),
+      list: document.getElementById("list"),
+      reader: document.getElementById("reader"),
+      viewTitle: document.getElementById("viewTitle"),
+      viewSub: document.getElementById("viewSub"),
+      tabs: Array.from(document.querySelectorAll(".tab")),
+    };
+
+    els.folderInput.addEventListener("change", () => importFiles(els.folderInput.files));
+    els.fileInput.addEventListener("change", () => importFiles(els.fileInput.files));
+    els.searchInput.addEventListener("input", render);
+    els.exportAllBtn.addEventListener("click", exportAllMarkdownZip);
+    els.exportOneBtn.addEventListener("click", exportActiveMarkdown);
+    els.clearBtn.addEventListener("click", resetApp);
+    els.tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.activeTab = tab.dataset.tab;
+        state.activeConversationId = state.activeTab === "conversations" ? state.activeConversationId : null;
+        if (state.activeTab === "projects" && !state.activeProjectId) {
+          state.activeProjectId = state.projects[0]?.id || null;
+        }
+        render();
+      });
+    });
+
+    async function importFiles(fileList) {
+      const files = Array.from(fileList || []).filter((file) => file.name.toLowerCase().endsWith(".json"));
+      if (!files.length) {
+        showNotice("没有找到 JSON 文件。请选择解压后的 Claude 导出文件夹，或多选 JSON 文件。");
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const parsedFiles = [];
+        for (const file of files) {
+          try {
+            const text = await file.text();
+            parsedFiles.push({
+              file,
+              path: normalizePath(file.webkitRelativePath || file.name),
+              name: file.name,
+              json: JSON.parse(text),
+            });
+          } catch (error) {
+            parsedFiles.push({
+              file,
+              path: normalizePath(file.webkitRelativePath || file.name),
+              name: file.name,
+              error,
+            });
+          }
+        }
+
+        ingestParsedFiles(parsedFiles);
+        if (!state.conversations.length && !state.users && !state.memories && !state.projects.length) {
+          showNotice("JSON 已读取，但没有识别到 Claude 导出数据。请确认包含 conversations.json、users.json、memories.json 或 projects/*.json。");
+        }
+      } finally {
+        setBusy(false);
+        els.folderInput.value = "";
+        els.fileInput.value = "";
+      }
+    }
+
+    function ingestParsedFiles(parsedFiles) {
+      resetDataOnly();
+      const conversationsSources = [];
+      const projectSources = [];
+      let memoriesSource = null;
+      const readErrors = parsedFiles.filter((entry) => entry.error);
+
+      for (const entry of parsedFiles) {
+        if (entry.error) continue;
+        const base = basename(entry.path).toLowerCase();
+        const isInProjectsFolder = entry.path.toLowerCase().split("/").includes("projects");
+
+        if (base === "conversations.json" || base === "conversation.json") {
+          conversationsSources.push(entry.json);
+        } else if (base === "users.json" || base === "user.json") {
+          state.users = entry.json;
+          state.raw.users = entry.json;
+        } else if (base === "memories.json" || base === "memory.json") {
+          memoriesSource = entry.json;
+          state.raw.memories = entry.json;
+        } else if (base === "projects.json" || isInProjectsFolder) {
+          projectSources.push({ path: entry.path, json: entry.json });
+        } else if (looksLikeConversationExport(entry.json)) {
+          conversationsSources.push(entry.json);
+        }
+      }
+
+      state.projects = normalizeProjects(projectSources);
+      state.memories = memoriesSource ? normalizeMemories(memoriesSource, state.projects) : null;
+      state.raw.projects = projectSources.map((item) => ({ path: item.path, data: item.json }));
+      state.conversations = conversationsSources.flatMap(normalizeConversations);
+      state.conversations.sort((a, b) => dateValue(b.updatedAt || b.createdAt) - dateValue(a.updatedAt || a.createdAt));
+      state.activeConversationId = state.conversations[0]?.id || null;
+      state.activeProjectId = state.projects[0]?.id || null;
+
+      render();
+
+      if (readErrors.length) {
+        showNotice(`${readErrors.length} 个 JSON 文件读取失败，已跳过。`);
+      }
+    }
+
+    function normalizeConversations(input) {
+      const source = Array.isArray(input)
+        ? input
+        : Array.isArray(input?.conversations)
+          ? input.conversations
+          : Array.isArray(input?.data)
+            ? input.data
+            : looksLikeConversation(input)
+              ? [input]
+              : [];
+
+      return source.map((conversation, index) => {
+        const rawMessages = getArray(conversation, ["chat_messages", "messages", "conversation", "items"]);
+        const normalizedMessages = rawMessages.map((message, messageIndex) => normalizeMessage(message, conversation, messageIndex));
+        const title = pickString(conversation, ["name", "title", "summary", "conversation_name"])
+          || firstText(normalizedMessages)
+          || `未命名对话 ${index + 1}`;
+
+        return {
+          id: pickString(conversation, ["uuid", "id", "conversation_id"]) || `conversation-${index}-${Math.random().toString(36).slice(2)}`,
+          title: title.trim(),
+          createdAt: pickString(conversation, ["created_at", "createdAt", "create_time", "created"]),
+          updatedAt: pickString(conversation, ["updated_at", "updatedAt", "update_time", "last_message_at"]),
+          model: pickString(conversation, ["model", "model_name", "default_model"]),
+          raw: conversation,
+          messages: normalizedMessages,
+        };
+      }).filter((conversation) => conversation.messages.length || conversation.title);
+    }
+
+    function normalizeMemories(input, projects = []) {
+      const projectNames = new Map(projects.map((project) => [project.id, project.title]));
+      const containers = Array.isArray(input) ? input : [input];
+      const structured = [];
+
+      for (const container of containers) {
+        if (!container || typeof container !== "object") continue;
+        const conversationMemory = pickString(container, ["conversations_memory", "conversation_memory", "global_memory"]);
+        if (conversationMemory) {
+          structured.push({
+            id: "conversations_memory",
+            title: "记忆库",
+            category: "library",
+            content: conversationMemory,
+            createdAt: pickString(container, ["created_at", "createdAt", "created", "timestamp"]),
+            updatedAt: pickString(container, ["updated_at", "updatedAt", "updated"]),
+            raw: container,
+          });
+        }
+
+        if (container.project_memories && typeof container.project_memories === "object") {
+          Object.entries(container.project_memories).forEach(([projectId, value], index) => {
+            const content = typeof value === "string" ? value : extractMemoryContent(value);
+            if (content) {
+              const projectName = projectNames.get(projectId);
+              structured.push({
+                id: `project_memory-${projectId || index}`,
+                title: `项目自动总结记忆${projectName ? ` - ${projectName}` : projectId ? ` - ${projectId}` : ""}`,
+                category: "project_auto",
+                projectId,
+                content,
+                createdAt: typeof value === "object" ? pickString(value, ["created_at", "createdAt", "created", "timestamp"]) : "",
+                updatedAt: typeof value === "object" ? pickString(value, ["updated_at", "updatedAt", "updated"]) : "",
+                raw: value,
+              });
+            }
+          });
+        }
+      }
+
+      if (structured.length) return structured;
+
+      const items = Array.isArray(input)
+        ? input
+        : Array.isArray(input?.memories)
+          ? input.memories
+          : Array.isArray(input?.data)
+            ? input.data
+            : input && typeof input === "object"
+              ? [input]
+              : [];
+
+      return items.map((item, index) => {
+        const content = extractMemoryContent(item);
+        return {
+          id: pickString(item, ["uuid", "id", "memory_id"]) || `memory-${index}`,
+          title: pickString(item, ["title", "name", "label"]) || "",
+          category: "generic",
+          projectId: pickString(item, ["project_uuid", "project_id", "projectId"]) || "",
+          content: content || "",
+          createdAt: pickString(item, ["created_at", "createdAt", "created", "timestamp"]),
+          updatedAt: pickString(item, ["updated_at", "updatedAt", "updated"]),
+          raw: item,
+        };
+      });
+    }
+
+    function extractMemoryContent(item) {
+      if (typeof item === "string") return item;
+      const direct = pickString(item, ["content", "text", "memory", "summary", "value", "conversations_memory", "conversation_memory"]);
+      if (direct) return direct;
+      if (Array.isArray(item?.content)) {
+        return item.content.map((part) => typeof part === "string" ? part : pickString(part, ["text", "content", "value"])).filter(Boolean).join("\n\n");
+      }
+      return "";
+    }
+
+    function normalizeMessage(message, conversation, index) {
+      const role = normalizeRole(pickString(message, ["sender", "role", "author", "author_role", "sender_type", "type"]) || message?.author?.role || "");
+      const text = extractMessageText(message);
+      const model = pickString(message, ["model", "model_name"])
+        || pickString(message?.metadata, ["model", "model_name"])
+        || pickString(conversation, ["model", "model_name", "default_model"])
+        || "";
+      const createdAt = pickString(message, ["created_at", "createdAt", "timestamp", "time", "sent_at"])
+        || pickString(message?.metadata, ["created_at", "timestamp"]);
+      const updatedAt = pickString(message, ["updated_at", "updatedAt"]);
+
+      return {
+        id: pickString(message, ["uuid", "id", "message_id"]) || `message-${index}`,
+        role,
+        text,
+        model,
+        createdAt,
+        updatedAt,
+        raw: message,
+      };
+    }
+
+    function extractMessageText(message) {
+      const direct = pickString(message, ["text", "content", "message", "body"]);
+      if (direct) return direct;
+
+      const content = Array.isArray(message?.content)
+        ? message.content
+        : Array.isArray(message?.content_blocks)
+          ? message.content_blocks
+          : Array.isArray(message?.parts)
+            ? message.parts
+            : null;
+
+      if (content) {
+        return content.map((part) => {
+          if (typeof part === "string") return part;
+          const text = pickString(part, ["text", "content", "value"]);
+          if (text) return text;
+          if (part?.type === "file" || part?.file_name || part?.name) {
+            return `[文件：${part.file_name || part.name || part.type}]`;
+          }
+          if (part?.type) {
+            return `[${part.type}] ${safeJsonInline(part)}`;
+          }
+          return safeJsonInline(part);
+        }).filter(Boolean).join("\n\n");
+      }
+
+      if (message?.attachments?.length) {
+        return message.attachments.map((item) => `[附件：${item.file_name || item.name || item.id || "未命名"}]`).join("\n");
+      }
+
+      return "";
+    }
+
+    function normalizeProjects(sources) {
+      const result = [];
+      for (const source of sources) {
+        const items = Array.isArray(source.json)
+          ? source.json
+          : Array.isArray(source.json?.projects)
+            ? source.json.projects
+            : Array.isArray(source.json?.data)
+              ? source.json.data
+              : [source.json];
+        for (const item of items) {
+          result.push({
+            id: pickString(item, ["uuid", "id", "project_id"]) || basename(source.path).replace(/\.json$/i, ""),
+            path: source.path,
+            title: pickString(item, ["name", "title"]) || basename(source.path).replace(/\.json$/i, ""),
+            description: pickString(item, ["description", "summary"]) || "",
+            instruction: pickString(item, ["prompt_template", "instructions", "instruction"]) || "",
+            files: normalizeProjectFiles(item),
+            memories: normalizeProjectInlineMemories(item),
+            raw: item,
+          });
+        }
+      }
+      return result;
+    }
+
+    function normalizeProjectInlineMemories(project) {
+      const memoryValues = [];
+      for (const key of ["memories", "memory", "memory_library", "saved_memories", "knowledge"]) {
+        const value = project?.[key];
+        if (value === undefined || value === null || value === "") continue;
+        memoryValues.push(...normalizeMemoryFieldValue(value, "记忆库", pickString(project, ["uuid", "id", "project_id"])));
+      }
+      return memoryValues;
+    }
+
+    function normalizeMemoryFieldValue(value, title, projectId) {
+      if (typeof value === "string") {
+        return [{ id: `inline-memory-${hashText(value)}`, title, category: "project_library", projectId, content: value }];
+      }
+      if (Array.isArray(value)) {
+        return value.map((item, index) => {
+          const content = extractMemoryContent(item);
+          return {
+            id: pickString(item, ["uuid", "id", "memory_id"]) || `inline-memory-${index}`,
+            title: pickString(item, ["title", "name", "label"]) || title,
+            category: "project_library",
+            projectId,
+            content,
+            createdAt: pickString(item, ["created_at", "createdAt", "created", "timestamp"]),
+            updatedAt: pickString(item, ["updated_at", "updatedAt", "updated"]),
+            raw: item,
+          };
+        }).filter((item) => item.content);
+      }
+      if (value && typeof value === "object") {
+        const content = extractMemoryContent(value);
+        if (content) {
+          return [{
+            id: pickString(value, ["uuid", "id", "memory_id"]) || `inline-memory-${hashText(content)}`,
+            title: pickString(value, ["title", "name", "label"]) || title,
+            category: "project_library",
+            projectId,
+            content,
+            createdAt: pickString(value, ["created_at", "createdAt", "created", "timestamp"]),
+            updatedAt: pickString(value, ["updated_at", "updatedAt", "updated"]),
+            raw: value,
+          }];
+        }
+        return Object.entries(value).flatMap(([key, item]) => normalizeMemoryFieldValue(item, key || title, projectId));
+      }
+      return [];
+    }
+
+    function normalizeProjectFiles(project) {
+      const files = getProjectFiles(project);
+      return files.map((file, index) => ({
+        id: pickString(file, ["uuid", "id", "file_id"]) || `file-${index}`,
+        filename: pickString(file, ["filename", "file_name", "name", "title"]) || `未命名文件 ${index + 1}`,
+        content: extractProjectFileContent(file),
+        createdAt: pickString(file, ["created_at", "createdAt", "created", "timestamp"]),
+        raw: file,
+      }));
+    }
+
+    function getProjectFiles(project) {
+      const arrayKeys = ["docs", "files", "documents", "attachments", "project_files"];
+      for (const key of arrayKeys) {
+        if (Array.isArray(project?.[key])) return project[key];
+      }
+
+      for (const key of arrayKeys) {
+        const value = project?.[key];
+        if (value && typeof value === "object") {
+          return Object.entries(value).map(([filename, file]) => {
+            if (typeof file === "string") return { filename, content: file };
+            return { filename, ...file };
+          });
+        }
+      }
+
+      return [];
+    }
+
+    function extractProjectFileContent(file) {
+      if (typeof file === "string") return file;
+      const direct = pickString(file, ["content", "text", "body", "value", "file_content", "document_content", "extracted_content", "plain_text"]);
+      if (direct) return direct;
+      if (Array.isArray(file?.content)) {
+        return file.content.map((part) => typeof part === "string" ? part : pickString(part, ["text", "content", "value"])).filter(Boolean).join("\n\n");
+      }
+      return "";
+    }
+
+    function render() {
+      els.tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === state.activeTab));
+      if (state.activeTab === "conversations") {
+        renderConversationList();
+        renderConversationView();
+      } else {
+        renderDataList();
+        renderDataView();
+      }
+      updateStat();
+    }
+
+    function renderConversationList() {
+      const query = els.searchInput.value.trim().toLowerCase();
+      state.filteredConversations = state.conversations.filter((conversation) => {
+        if (!query) return true;
+        return conversation.title.toLowerCase().includes(query)
+          || conversation.messages.some((message) => message.text.toLowerCase().includes(query));
+      });
+
+      if (!state.filteredConversations.length) {
+        els.list.innerHTML = `<div class="empty">${state.conversations.length ? "没有匹配的对话。" : "尚未导入对话。"}</div>`;
+        return;
+      }
+
+      els.list.innerHTML = "";
+      const fragment = document.createDocumentFragment();
+      for (const conversation of state.filteredConversations) {
+        const button = document.createElement("button");
+        button.className = `conversation-item${conversation.id === state.activeConversationId ? " active" : ""}`;
+        button.type = "button";
+        button.innerHTML = `
+          <div class="conversation-title">${escapeHtml(conversation.title)}</div>
+          <div class="conversation-meta">
+            <span>${conversation.messages.length} 条</span>
+            <span>${escapeHtml(formatTime(conversation.updatedAt || conversation.createdAt))}</span>
+          </div>
+        `;
+        button.addEventListener("click", () => {
+          state.activeConversationId = conversation.id;
+          render();
+        });
+        fragment.appendChild(button);
+      }
+      els.list.appendChild(fragment);
+    }
+
+    function renderConversationView() {
+      els.reader.className = "reader";
+      const conversation = activeConversation();
+      els.exportOneBtn.disabled = !conversation;
+      els.exportAllBtn.disabled = !state.conversations.length;
+      els.clearBtn.disabled = !hasData();
+
+      if (!conversation) {
+        els.viewTitle.textContent = state.conversations.length ? "选择一个对话" : "导入 Claude 导出数据";
+        els.viewSub.innerHTML = `<span>${state.conversations.length ? "从左侧列表选择窗口查看。" : "选择已解压的数据包文件夹，或多选 JSON 文件。"}</span>`;
+        els.reader.innerHTML = `<div class="empty">${state.conversations.length ? "还没有选中对话。" : "暂无聊天记录。"}</div>`;
+        return;
+      }
+
+      els.viewTitle.textContent = conversation.title;
+      els.viewSub.innerHTML = `
+        <span>${conversation.messages.length} 条消息</span>
+        <span>创建：${escapeHtml(formatTime(conversation.createdAt) || "未知")}</span>
+        <span>更新：${escapeHtml(formatTime(conversation.updatedAt) || "未知")}</span>
+      `;
+
+      els.reader.innerHTML = "";
+      const fragment = document.createDocumentFragment();
+      for (const message of conversation.messages) {
+        const messageEl = document.createElement("article");
+        const isUser = message.role === "user";
+        messageEl.className = `message ${isUser ? "user" : "assistant"}`;
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+        bubble.innerHTML = renderRichText(message.text || "[空消息]");
+        messageEl.appendChild(bubble);
+
+        if (!isUser) {
+          const foot = document.createElement("div");
+          foot.className = "message-foot";
+          const model = message.model || conversation.model || "AI";
+          const time = formatTime(message.createdAt || message.updatedAt);
+          foot.textContent = [model, time].filter(Boolean).join("   ");
+          messageEl.appendChild(foot);
+        }
+
+        fragment.appendChild(messageEl);
+      }
+      els.reader.appendChild(fragment);
+    }
+
+    function renderDataList() {
+      const data = dataForTab(state.activeTab);
+      const items = Array.isArray(data) ? data : data ? [data] : [];
+      if (!items.length) {
+        els.list.innerHTML = `<div class="empty">没有 ${labelForTab(state.activeTab)} 数据。</div>`;
+        return;
+      }
+
+      els.list.innerHTML = "";
+      const fragment = document.createDocumentFragment();
+      items.slice(0, 200).forEach((item, index) => {
+        const button = document.createElement("button");
+        button.className = `conversation-item${isActiveDataItem(item) ? " active" : ""}`;
+        button.type = "button";
+        const title = titleForDataListItem(item, index);
+        const meta = metaForDataListItem(item);
+        button.innerHTML = `
+          <div class="conversation-title">${escapeHtml(title)}</div>
+          <div class="conversation-meta"><span>${escapeHtml(meta)}</span></div>
+        `;
+        if (state.activeTab === "projects") {
+          button.addEventListener("click", () => {
+            state.activeProjectId = item.id;
+            render();
+            els.reader.scrollTop = 0;
+          });
+        }
+        fragment.appendChild(button);
+      });
+      els.list.appendChild(fragment);
+    }
+
+    function renderDataView() {
+      els.exportOneBtn.disabled = true;
+      els.exportAllBtn.disabled = !state.conversations.length;
+      els.clearBtn.disabled = !hasData();
+
+      const label = labelForTab(state.activeTab);
+      const data = dataForTab(state.activeTab);
+
+      if (!data || (Array.isArray(data) && !data.length)) {
+        els.viewTitle.textContent = label;
+        els.viewSub.innerHTML = `<span>${summaryForData(data)}</span>`;
+        els.reader.className = "reader";
+        els.reader.innerHTML = `<div class="empty">没有 ${label} 数据。</div>`;
+        return;
+      }
+
+      els.reader.className = "data-panel";
+      if (state.activeTab === "memories") {
+        els.viewTitle.textContent = label;
+        els.viewSub.innerHTML = `<span>${summaryForData(data)}</span>`;
+        els.reader.innerHTML = renderMemoriesView(state.memories);
+      } else if (state.activeTab === "projects") {
+        const project = activeProject();
+        els.viewTitle.textContent = project?.title || "Projects";
+        els.viewSub.innerHTML = project
+          ? `<span>${project.files.length} 个文件</span><span>${projectMemoryCount(project)} 条记忆</span>`
+          : `<span>${summaryForData(data)}</span>`;
+        els.reader.innerHTML = renderProjectsView(state.projects);
+      } else {
+        els.viewTitle.textContent = label;
+        els.viewSub.innerHTML = `<span>${summaryForData(data)}</span>`;
+        els.reader.innerHTML = `<pre class="json-view">${escapeHtml(JSON.stringify(data, null, 2))}</pre>`;
+      }
+    }
+
+    function isActiveDataItem(item) {
+      return state.activeTab === "projects" && item.id === state.activeProjectId;
+    }
+
+    function titleForDataListItem(item, index) {
+      if (state.activeTab === "projects") return item.title;
+      if (state.activeTab === "memories") return summarizeText(item.content || "无法提取记忆内容", 48);
+      return pickString(item, ["name", "email", "id", "uuid", "title"]) || `${labelForTab(state.activeTab)} ${index + 1}`;
+    }
+
+    function metaForDataListItem(item) {
+      if (state.activeTab === "projects") return `${item.files.length} 个文件 / ${projectMemoryCount(item)} 条记忆`;
+      if (state.activeTab === "memories") return formatTime(item.updatedAt || item.createdAt) || "记忆";
+      return shortType(item);
+    }
+
+    function renderMemoriesView(memories) {
+      if (!memories.length) {
+        return `<div class="empty">没有 Memory 数据。</div>`;
+      }
+      return `
+        <div class="memory-list">
+          ${memories.map((memory) => `
+            <section class="memory-item">
+              ${memory.title ? `<div class="project-label">${escapeHtml(memory.title)}</div>` : ""}
+              <div class="memory-content">${renderRichText(memory.content || "无法提取记忆内容")}</div>
+              ${memory.createdAt || memory.updatedAt ? `<div class="item-time">${escapeHtml(formatTime(memory.updatedAt || memory.createdAt))}</div>` : ""}
+            </section>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function renderProjectsView(projects) {
+      if (!projects.length) {
+        return `<div class="empty">没有 Projects 数据。</div>`;
+      }
+      const project = activeProject();
+      if (!project) {
+        return `<div class="empty">请选择一个项目。</div>`;
+      }
+      const memorySections = renderProjectMemorySections(project);
+      return `
+        <div class="project-list">
+          <section class="project-detail">
+            <div class="project-field">
+              <div class="project-label">项目名称</div>
+              <div class="project-name">${escapeHtml(project.title || "未命名项目")}</div>
+            </div>
+            <div class="project-field">
+              <div class="project-label">项目描述</div>
+              <div class="project-field-value">${renderRichText(project.description || "无项目描述")}</div>
+            </div>
+            <div class="project-field">
+              <div class="project-label">instruction</div>
+              <div class="project-field-value">${renderRichText(project.instruction || "无 instruction")}</div>
+            </div>
+            <div class="project-files">
+              ${project.files.length ? project.files.map(renderProjectFile).join("") : `<section class="project-file"><div class="file-label-text">项目文件</div><p>没有文件内容。</p></section>`}
+            </div>
+            ${memorySections}
+          </section>
+        </div>
+      `;
+    }
+
+    function renderProjectMemorySections(project) {
+      const libraryMemories = project.memories || [];
+      const autoMemories = projectAutoMemories(project);
+      if (!libraryMemories.length && !autoMemories.length) return "";
+
+      return `
+        <div class="project-files">
+          ${libraryMemories.length ? `
+            <section class="project-file">
+              <div class="file-label-text">记忆库</div>
+              ${libraryMemories.map(renderMemoryBlock).join("")}
+            </section>
+          ` : ""}
+          ${autoMemories.length ? `
+            <section class="project-file">
+              <div class="file-label-text">项目自动总结记忆</div>
+              ${autoMemories.map(renderMemoryBlock).join("")}
+            </section>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    function renderMemoryBlock(memory) {
+      return `
+        <div class="memory-content">${renderRichText(memory.content || "无法提取记忆内容")}</div>
+        ${memory.createdAt || memory.updatedAt ? `<div class="item-time">${escapeHtml(formatTime(memory.updatedAt || memory.createdAt))}</div>` : ""}
+      `;
+    }
+
+    function renderProjectFile(file) {
+      return `
+        <section class="project-file">
+          <div class="file-label-text">文件名</div>
+          <h3>${escapeHtml(file.filename || "未命名文件")}</h3>
+          <div class="file-label-text">文件内容</div>
+          <div class="file-content">${renderRichText(file.content || "无法提取文件内容")}</div>
+          ${file.createdAt ? `<div class="item-time">${escapeHtml(formatTime(file.createdAt))}</div>` : ""}
+        </section>
+      `;
+    }
+
+    function renderRichText(text) {
+      const source = String(text ?? "");
+      const blocks = [];
+      const fenceRe = /```([^\n`]*)\n?([\s\S]*?)```/g;
+      let cursor = 0;
+      let match;
+
+      while ((match = fenceRe.exec(source))) {
+        if (match.index > cursor) {
+          blocks.push(renderPlainText(source.slice(cursor, match.index)));
+        }
+        const language = match[1] ? `<span class="code-lang">${escapeHtml(match[1].trim())}</span>\n` : "";
+        blocks.push(`<pre><code>${language}${escapeHtml(match[2].replace(/\n$/, ""))}</code></pre>`);
+        cursor = fenceRe.lastIndex;
+      }
+
+      if (cursor < source.length) {
+        blocks.push(renderPlainText(source.slice(cursor)));
+      }
+
+      return blocks.join("");
+    }
+
+    function renderPlainText(text) {
+      const trimmed = String(text ?? "");
+      if (!trimmed) return "";
+      return trimmed
+        .split(/\n{2,}/)
+        .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, "<br>")}</p>`)
+        .join("");
+    }
+
+    function exportActiveMarkdown() {
+      const conversation = activeConversation();
+      if (!conversation) return;
+      downloadBlob(
+        new Blob([conversationToMarkdown(conversation)], { type: "text/markdown;charset=utf-8" }),
+        `${safeFileName(conversation.title)}.md`
+      );
+    }
+
+    function exportAllMarkdownZip() {
+      if (!state.conversations.length) return;
+      const files = new Map();
+      for (const conversation of state.conversations) {
+        let name = `${safeFileName(conversation.title)}.md`;
+        let counter = 2;
+        while (files.has(name)) {
+          name = `${safeFileName(conversation.title)}-${counter}.md`;
+          counter += 1;
+        }
+        files.set(name, conversationToMarkdown(conversation));
+      }
+      const zipBlob = createZipBlob(Array.from(files, ([name, content]) => ({ name, content })));
+      downloadBlob(zipBlob, `claude-conversations-${dateStamp()}.zip`);
+    }
+
+    function conversationToMarkdown(conversation) {
+      const lines = [];
+
+      conversation.messages.forEach((message) => {
+        const role = message.role === "user" ? "user" : "assistant";
+        const time = formatMarkdownTime(message.createdAt || message.updatedAt);
+        const text = String(message.text || "").trim();
+
+        if (role === "user") {
+          lines.push(formatQuotedMarkdownBlock("#user", time, text));
+          lines.push("");
+          return;
+        }
+
+        const tag = markdownAssistantTag(message.model || conversation.model);
+        lines.push(`${tag}${time ? ` [${time}]` : ""}`);
+        lines.push("");
+        if (text) lines.push(text);
+        lines.push("---");
+        lines.push("");
+      });
+
+      return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
+    }
+
+    function formatQuotedMarkdownBlock(tag, time, text) {
+      const header = `${tag}${time ? ` [${time}]` : ""}`;
+      const lines = String(text || "").split("\n");
+      const quoted = [`> ${header}`];
+      if (text) {
+        for (const line of lines) {
+          quoted.push(line ? `> ${line}` : ">");
+        }
+      }
+      return quoted.join("\n");
+    }
+
+    function createZipBlob(files) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      files.forEach((file) => {
+        const nameBytes = encoder.encode(file.name);
+        const dataBytes = encoder.encode(file.content);
+        const crc = crc32(dataBytes);
+        const timeDate = dosDateTime(new Date());
+
+        const localHeader = new Uint8Array(30 + nameBytes.length);
+        const local = new DataView(localHeader.buffer);
+        local.setUint32(0, 0x04034b50, true);
+        local.setUint16(4, 20, true);
+        local.setUint16(6, 0x0800, true);
+        local.setUint16(8, 0, true);
+        local.setUint16(10, timeDate.time, true);
+        local.setUint16(12, timeDate.date, true);
+        local.setUint32(14, crc, true);
+        local.setUint32(18, dataBytes.length, true);
+        local.setUint32(22, dataBytes.length, true);
+        local.setUint16(26, nameBytes.length, true);
+        local.setUint16(28, 0, true);
+        localHeader.set(nameBytes, 30);
+        localParts.push(localHeader, dataBytes);
+
+        const centralHeader = new Uint8Array(46 + nameBytes.length);
+        const central = new DataView(centralHeader.buffer);
+        central.setUint32(0, 0x02014b50, true);
+        central.setUint16(4, 20, true);
+        central.setUint16(6, 20, true);
+        central.setUint16(8, 0x0800, true);
+        central.setUint16(10, 0, true);
+        central.setUint16(12, timeDate.time, true);
+        central.setUint16(14, timeDate.date, true);
+        central.setUint32(16, crc, true);
+        central.setUint32(20, dataBytes.length, true);
+        central.setUint32(24, dataBytes.length, true);
+        central.setUint16(28, nameBytes.length, true);
+        central.setUint16(30, 0, true);
+        central.setUint16(32, 0, true);
+        central.setUint16(34, 0, true);
+        central.setUint16(36, 0, true);
+        central.setUint32(38, 0, true);
+        central.setUint32(42, offset, true);
+        centralHeader.set(nameBytes, 46);
+        centralParts.push(centralHeader);
+
+        offset += localHeader.length + dataBytes.length;
+      });
+
+      const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+      const end = new Uint8Array(22);
+      const endView = new DataView(end.buffer);
+      endView.setUint32(0, 0x06054b50, true);
+      endView.setUint16(4, 0, true);
+      endView.setUint16(6, 0, true);
+      endView.setUint16(8, files.length, true);
+      endView.setUint16(10, files.length, true);
+      endView.setUint32(12, centralSize, true);
+      endView.setUint32(16, offset, true);
+      endView.setUint16(20, 0, true);
+
+      return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+    }
+
+    function crc32(bytes) {
+      if (!crc32.table) {
+        crc32.table = Array.from({ length: 256 }, (_, n) => {
+          let c = n;
+          for (let k = 0; k < 8; k += 1) {
+            c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          }
+          return c >>> 0;
+        });
+      }
+
+      let crc = 0xffffffff;
+      for (const byte of bytes) {
+        crc = crc32.table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+      }
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+
+    function dosDateTime(date) {
+      const year = Math.max(1980, date.getFullYear());
+      return {
+        time: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2),
+        date: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
+      };
+    }
+
+    function downloadBlob(blob, fileName) {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function activeConversation() {
+      return state.conversations.find((conversation) => conversation.id === state.activeConversationId) || state.filteredConversations[0] || null;
+    }
+
+    function activeProject() {
+      return state.projects.find((project) => project.id === state.activeProjectId) || state.projects[0] || null;
+    }
+
+    function projectAutoMemories(project) {
+      if (!project || !Array.isArray(state.memories)) return [];
+      return state.memories.filter((memory) => memory.category === "project_auto" && memory.projectId === project.id);
+    }
+
+    function projectMemoryCount(project) {
+      if (!project) return 0;
+      return (project.memories?.length || 0) + projectAutoMemories(project).length;
+    }
+
+    function resetApp() {
+      resetDataOnly();
+      els.searchInput.value = "";
+      state.activeTab = "conversations";
+      render();
+    }
+
+    function resetDataOnly() {
+      state.conversations = [];
+      state.filteredConversations = [];
+      state.users = null;
+      state.memories = null;
+      state.projects = [];
+      state.raw.users = null;
+      state.raw.memories = null;
+      state.raw.projects = null;
+      state.activeConversationId = null;
+      state.activeProjectId = null;
+    }
+
+    function setBusy(isBusy) {
+      els.exportAllBtn.disabled = isBusy || !state.conversations.length;
+      els.exportOneBtn.disabled = isBusy || !activeConversation();
+      els.clearBtn.disabled = isBusy || !hasData();
+      els.stat.textContent = isBusy ? "正在读取 JSON..." : els.stat.textContent;
+    }
+
+    function showNotice(message) {
+      els.reader.innerHTML = `<div class="notice">${escapeHtml(message)}</div>${els.reader.innerHTML}`;
+    }
+
+    function updateStat() {
+      const parts = [
+        `${state.conversations.length} 个对话`,
+        state.users ? "User 已读取" : null,
+        Array.isArray(state.memories) ? `${state.memories.length} 条 Memory` : null,
+        state.projects.length ? `${state.projects.length} 个 Project` : null,
+      ].filter(Boolean);
+      els.stat.textContent = parts.length ? parts.join(" / ") : "未导入数据";
+    }
+
+    function hasData() {
+      return Boolean(state.conversations.length || state.users || state.raw.memories || state.projects.length);
+    }
+
+    function dataForTab(tab) {
+      if (tab === "users") return state.users;
+      if (tab === "memories") return state.memories;
+      if (tab === "projects") return state.projects;
+      return state.conversations;
+    }
+
+    function labelForTab(tab) {
+      return {
+        conversations: "对话",
+        users: "User",
+        memories: "Memory",
+        projects: "Projects",
+      }[tab] || tab;
+    }
+
+    function summaryForData(data) {
+      if (!data) return "未读取";
+      if (Array.isArray(data)) return `${data.length} 条记录`;
+      if (typeof data === "object") return `${Object.keys(data).length} 个字段`;
+      return "1 条记录";
+    }
+
+    function shortType(item) {
+      if (item === null) return "null";
+      if (Array.isArray(item)) return `${item.length} 项`;
+      if (typeof item === "object") return `${Object.keys(item.raw || item).length} 个字段`;
+      return typeof item;
+    }
+
+    function summarizeText(text, maxLength) {
+      const clean = String(text || "").replace(/\s+/g, " ").trim();
+      if (!clean) return "";
+      return clean.length > maxLength ? `${clean.slice(0, maxLength)}...` : clean;
+    }
+
+    function hashText(text) {
+      let hash = 0;
+      const source = String(text || "");
+      for (let index = 0; index < source.length; index += 1) {
+        hash = ((hash << 5) - hash + source.charCodeAt(index)) | 0;
+      }
+      return Math.abs(hash).toString(36);
+    }
+
+    function looksLikeConversationExport(json) {
+      return Array.isArray(json)
+        ? json.some(looksLikeConversation)
+        : looksLikeConversation(json) || Array.isArray(json?.conversations);
+    }
+
+    function looksLikeConversation(item) {
+      return Boolean(item && typeof item === "object" && (
+        Array.isArray(item.chat_messages)
+        || Array.isArray(item.messages)
+        || item.conversation_id
+        || item.uuid && (item.name || item.title)
+      ));
+    }
+
+    function getArray(object, keys) {
+      for (const key of keys) {
+        if (Array.isArray(object?.[key])) return object[key];
+      }
+      return [];
+    }
+
+    function pickString(object, keys) {
+      if (!object || typeof object !== "object") return "";
+      for (const key of keys) {
+        const value = object[key];
+        if (typeof value === "string" && value.trim()) return value;
+        if (typeof value === "number" && Number.isFinite(value)) return String(value);
+      }
+      return "";
+    }
+
+    function firstText(messages) {
+      const message = messages.find((item) => item.text && item.role === "user") || messages.find((item) => item.text);
+      return message ? message.text.replace(/\s+/g, " ").slice(0, 60) : "";
+    }
+
+    function normalizeRole(role) {
+      const value = String(role || "").toLowerCase();
+      if (["human", "user", "customer"].includes(value) || value.includes("human")) return "user";
+      if (["assistant", "ai", "bot", "claude"].includes(value) || value.includes("assistant")) return "assistant";
+      return value === "user" ? "user" : "assistant";
+    }
+
+    function formatTime(value) {
+      if (!value) return "";
+      const date = parseDateValue(value);
+      return date ? formatDate(date) : String(value);
+    }
+
+    function formatDate(date) {
+      const pad = (number) => String(number).padStart(2, "0");
+      return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    function dateValue(value) {
+      const date = parseDateValue(value);
+      return date ? date.getTime() : 0;
+    }
+
+    function parseDateValue(value) {
+      if (!value) return null;
+      if (typeof value === "number") {
+        const date = new Date(value > 10000000000 ? value : value * 1000);
+        return Number.isNaN(date.getTime()) ? null : date;
+      }
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    function markdownAssistantTag(model) {
+      const clean = String(model || "").trim();
+      if (!clean) return "#Claude";
+      const normalized = clean
+        .replace(/^claude[-_\s]*/i, "")
+        .replace(/^ai[-_\s]*/i, "")
+        .replace(/\s+/g, "-");
+      return `#${normalized || "Claude"}`;
+    }
+
+    function formatMarkdownTime(value) {
+      if (!value) return "";
+      const date = parseDateValue(value);
+      if (!date) return String(value);
+      const pad = (number) => String(number).padStart(2, "0");
+      return `${pad(date.getFullYear() % 100)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function safeFileName(name) {
+      const clean = String(name || "conversation")
+        .replace(/[\\/:*?"<>|]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 80);
+      return clean || "conversation";
+    }
+
+    function dateStamp() {
+      const date = new Date();
+      const pad = (number) => String(number).padStart(2, "0");
+      return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
+    }
+
+    function normalizePath(path) {
+      return String(path || "").replace(/\\/g, "/");
+    }
+
+    function basename(path) {
+      return normalizePath(path).split("/").pop() || "";
+    }
+
+    function safeJsonInline(value) {
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return "";
+      }
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    render();
+  </script>
+</body>
+</html>
